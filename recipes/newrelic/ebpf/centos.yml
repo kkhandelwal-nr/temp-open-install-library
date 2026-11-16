@@ -537,66 +537,10 @@ install:
             websocket:
               enabled: true
 
-          # -- To Enable/Disable the metrics, spans, sampling of latency and error rate of HTTP
-          PROTOCOLS_HTTP_ENABLED="true"
-          PROTOCOLS_HTTP_SPANS_ENABLED="true"
-          PROTOCOLS_HTTP_SPANS_SAMPLING_LATENCY="p50"
-          # PROTOCOLS_HTTP_SPANS_SAMPLING_ERROR_RATE represents the error rate threshold for an HTTP route where surpassing it would mean the corresponds spans of the route are exported. [Options: 1-100]
-          PROTOCOLS_HTTP_SPANS_SAMPLING_ERROR_RATE=""
-
-          # -- To Enable/Disable the metrics, spans, sampling latency rate of MySQL DB
-          PROTOCOLS_MYSQL_ENABLED="true"
-          PROTOCOLS_MYSQL_SPANS_ENABLED="true"
-          PROTOCOLS_MYSQL_SPANS_SAMPLING_LATENCY="p50"
-
-          # -- To Enable/Disable the metrics, spans, sampling latency rate of PostgreSQL DB
-          PROTOCOLS_PGSQL_ENABLED="true"
-          PROTOCOLS_PGSQL_SPANS_ENABLED="true"
-          PROTOCOLS_PGSQL_SPANS_SAMPLING_LATENCY="p50"
-
-          # -- To Enable/Disable the metrics, spans, sampling latency rate of Cassandra DB
-          PROTOCOLS_CASS_ENABLED="true"
-          PROTOCOLS_CASS_SPANS_ENABLED="true"
-          PROTOCOLS_CASS_SPANS_SAMPLING_LATENCY="p50"
-
-          # -- To Enable/Disable the metrics, spans, sampling latency rate of Redis DB
-          PROTOCOLS_REDIS_ENABLED="true"
-          PROTOCOLS_REDIS_SPANS_ENABLED="true"
-          PROTOCOLS_REDIS_SPANS_SAMPLING_LATENCY="p50"
-
-          # -- To Enable/Disable the metrics, spans, sampling latency rate of MongoDB
-          PROTOCOLS_MONGODB_ENABLED="true"
-          PROTOCOLS_MONGODB_SPANS_ENABLED="true"
-          PROTOCOLS_MONGODB_SPANS_SAMPLING_LATENCY="p50"
-
-          # -- To Enable/Disable the spans and sampling latency of Kafka
-          PROTOCOLS_KAFKA_ENABLED="true"
-          PROTOCOLS_KAFKA_SPANS_ENABLED="true"
-          PROTOCOLS_KAFKA_SPANS_SAMPLING_LATENCY="p50"
-
-          # -- To Enable/Disable the spans and sampling latency of AMQP
-          PROTOCOLS_AMQP_ENABLED="true"
-          PROTOCOLS_AMQP_SPANS_ENABLED="true"
-          PROTOCOLS_AMQP_SPANS_SAMPLING_LATENCY="p50"
-
-          # -- To Enable/Disable the spans and sampling latency of DNS
-          PROTOCOLS_DNS_ENABLED="true"
-          PROTOCOLS_DNS_SPANS_ENABLED="true"
-          PROTOCOLS_DNS_SPANS_SAMPLING_LATENCY="p50"
-
-          # -- To Enable/Disable the metrics, spans, sampling latency rate of Dynamo DB
-          PROTOCOLS_DYNAMODB_ENABLED="true"
-          PROTOCOLS_DYNAMODB_SPANS_ENABLED="true"
-          PROTOCOLS_DYNAMODB_SPANS_SAMPLING_LATENCY="p50"
-
-          # -- To Enable/Disable the metrics, spans, sampling latency rate of MSSQL DB
-          PROTOCOLS_MSSQL_ENABLED="true"
-          PROTOCOLS_MSSQL_SPANS_ENABLED="true"
-          PROTOCOLS_MSSQL_SPANS_SAMPLING_LATENCY="p50"
           EOS
 
           echo "YAML configuration file created successfully at $CONFIG_FILE"
-    
+
     install_ebpf_agent:
       cmds:
         - |
