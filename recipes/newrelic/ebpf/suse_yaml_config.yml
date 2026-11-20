@@ -334,8 +334,7 @@ install:
           # and 'auto' (send only when APM is not attached)
           reportLogs: "${REPORT_LOGS:-auto}"
           # -- Enable high security mode. When enabled, forces the strictest data-capture
-          # settings across monitored features (stage 1: forces ai_monitoring.genAICaptureMessageContent off),
-          # overriding any explicit setting below that would capture sensitive payload data.
+          # settings across monitored features (stage 1: forces ai_monitoring.genAICaptureMessageContent off)
           highSecurityMode: ${HIGH_SECURITY_MODE:-false}
           # -- Enable agent/entity metadata reporting. When enabled (default), the agent
           # exports agent and entity metadata to New Relic over HTTP. Set to false to
