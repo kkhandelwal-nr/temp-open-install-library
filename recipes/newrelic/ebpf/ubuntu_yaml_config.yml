@@ -337,13 +337,12 @@ install:
           # This is useful when auto discovery of distribution linux headers
           # path fails.
           distroKernelHeadersPath: ""
-          # -- OTLP receiver for OBI co-installation. When OBI is enabled, the agent
-          # opens a local OTLP listener so OBI can forward its traces/metrics through
-          # the agent to New Relic (OBI never talks to NR directly).
+          # -- OTLP receiver for OBI co-installation. Disabled here because OBI and
+          # the profiler route through the nrdot OTLP receiver (127.0.0.1:4320)
+          # instead. Explicitly set to false so the embedded collector in the
+          # otel-collector-embedded build does not bind 4317 and conflict with nrdot.
           otlpReceiver:
-            enabled: ${OBI_ENABLED:-false}
-            grpcAddr: "127.0.0.1:4317"
-            httpAddr: "127.0.0.1:4318"
+            enabled: false
           # -- Enable APM data reporting. When enabled, the agent collects
           # and reports application performance monitoring data.
           # Controls APM data reporting. Accepted values: 'true' (always send),

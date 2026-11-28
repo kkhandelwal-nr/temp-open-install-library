@@ -51,6 +51,7 @@ install:
       cmds:
         - task: assert_pre_req
         - task: install_collector
+        - task: replace_with_e_nrdot
         - task: write_ebpf_config
         - task: configure_env
         - task: ensure_ebpf_config
@@ -130,6 +131,29 @@ install:
           echo "${COLLECTOR_DISTRO} installed successfully."
       silent: true
 
+    # Replace the stock nrdot binary with e-nrdot-collector if pre-staged at
+    # /tmp/e-nrdot-collector. The e-nrdot-collector binary is an internal NR build
+    # that adds the profiles pipeline (for profiler support) and the nrserviceid
+    # extension. The deb package is still installed first to set up the systemd
+    # unit, config dirs and service user; only the binary is swapped here.
+    # Skipped silently when the pre-staged binary is not present.
+    replace_with_e_nrdot:
+      cmds:
+        - |
+          E_NRDOT="/tmp/e-nrdot-collector"
+          NRDOT_BIN=$(command -v nrdot-collector 2>/dev/null || echo "/usr/bin/nrdot-collector")
+
+          if [ ! -f "$E_NRDOT" ]; then
+            echo "e-nrdot-collector not pre-staged at ${E_NRDOT}. Using stock nrdot-collector."
+            exit 0
+          fi
+
+          echo "Replacing stock nrdot-collector with e-nrdot-collector..."
+          systemctl stop nrdot-collector.service 2>/dev/null || true
+          cp "$E_NRDOT" "$NRDOT_BIN"
+          chmod 755 "$NRDOT_BIN"
+          echo "e-nrdot-collector installed at ${NRDOT_BIN}."
+
     # Write the eBPF-infra base config (host + process metrics, no file_log)
     # create-if-missing so customer hand-edits survive re-runs. This is the
     # per-distro config source (there is no cross-recipe config-sharing
@@ -156,6 +180,18 @@ install:
             health_check:
 
           receivers:
+            # OTLP receiver for OBI (traces/metrics) and profiler (profiles).
+            # OBI and the profiler connect to 127.0.0.1:4320 on this host.
+            # NOTE: profiles pipeline requires +service.profilesSupport feature gate
+            # on nrdot-collector; not available in the v2.5.0 binary distribution.
+            # OBI traces and metrics flow correctly; profile data may be dropped.
+            otlp:
+              protocols:
+                grpc:
+                  endpoint: "127.0.0.1:4320"
+                http:
+                  endpoint: "127.0.0.1:4321"
+
             host_metrics:
               collection_interval: 60s
               scrapers:
@@ -392,6 +428,19 @@ install:
           service:
             extensions: [health_check]
             pipelines:
+              traces/obi:
+                receivers: [otlp]
+                processors: [memory_limiter, batch]
+                exporters: [otlphttp]
+              metrics/obi:
+                receivers: [otlp]
+                processors: [memory_limiter, batch]
+                exporters: [otlphttp]
+              # batch processor does not support profiles telemetry in stock nrdot-collector.
+              profiles/profiler:
+                receivers: [otlp]
+                processors: [memory_limiter]
+                exporters: [otlphttp]
               metrics/host:
                 receivers: [host_metrics]
                 processors:
@@ -447,6 +496,12 @@ install:
             echo "OTEL_EXPORTER_OTLP_ENDPOINT=${OTLP_ENDPOINT}" | tee -a "$CONFIG_FILE" > /dev/null
           fi
 
+          if grep -q "^GOGC=" "$CONFIG_FILE" 2>/dev/null; then
+            sed -i "s|^GOGC=.*|GOGC=30|" "$CONFIG_FILE"
+          else
+            echo "GOGC=30" | tee -a "$CONFIG_FILE" > /dev/null
+          fi
+
           chmod 600 "$CONFIG_FILE"
           echo "Configuration written to ${CONFIG_FILE}"
 
@@ -476,10 +531,13 @@ install:
             | tr -s ' ')
           CLEANED=$(printf '%s' "$CLEANED" | sed 's/^ *//; s/ *$//')
 
+          # +service.profilesSupport unlocks the profiles pipeline for the profiler.
+          # The flag is compiled into nrdot-collector but gated at alpha; enabling
+          # it here allows the otlp receiver to accept profiles from the profiler.
           if [ -z "$CLEANED" ]; then
-            OTELCOL_OPTIONS="--config=${EBPF_CONFIG}"
+            OTELCOL_OPTIONS="--config=${EBPF_CONFIG} --feature-gates=+service.profilesSupport"
           else
-            OTELCOL_OPTIONS="${CLEANED} --config=${EBPF_CONFIG}"
+            OTELCOL_OPTIONS="${CLEANED} --config=${EBPF_CONFIG} --feature-gates=+service.profilesSupport"
           fi
 
           if grep -q "^OTELCOL_OPTIONS=" "$CONFIG_FILE" 2>/dev/null; then
