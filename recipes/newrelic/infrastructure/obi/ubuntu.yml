@@ -175,14 +175,13 @@ install:
           OTEL_EXPORTER_OTLP_HEADERS=api-key=${NEW_RELIC_LICENSE_KEY}
           GOGC=30
           OTEL_EBPF_OPEN_PORT=1-65535
-          OTEL_EBPF_METRICS_FEATURES=application
+          OTEL_EBPF_METRICS_FEATURES=application,application_runtime
           OTEL_EBPF_TRACES_INSTRUMENTATIONS=*
           OTEL_EBPF_BPF_CONTEXT_PROPAGATION=all
           OTEL_EBPF_BPF_HIGH_REQUEST_VOLUME=true
           OTEL_EBPF_JAVAAGENT_ATTACH_TIMEOUT=60s
-          OTEL_TRACES_SAMPLER=parentbased_always_on
-          # Set to a ratio (0.0-1.0) when using parentbased_traceidratio; e.g. 0.1 = 10%
-          # OTEL_TRACES_SAMPLER_ARG=
+          OTEL_TRACES_SAMPLER=parentbased_traceidratio
+          OTEL_TRACES_SAMPLER_ARG=0.1
           OTEL_EBPF_LOG_LEVEL=info
           OTEL_EBPF_SDK_LOG_LEVEL=info
           OTEL_EBPF_BPF_BATCH_LENGTH=1000
