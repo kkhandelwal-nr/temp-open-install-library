@@ -3,8 +3,8 @@
 
 name: nrdot-collector-ebpf-host
 displayName: NRDOT Collector - eBPF Infra Host
-description: Installs the NRDOT OpenTelemetry Collector alongside the New Relic eBPF agent for host + process metrics + OHI support. Runs a curated eBPF-infra config (no file_log). Pulled in automatically as a dependency of ebpf-agent-installer.
-repository: https://github.com/newrelic/nrdot-collector-releases
+description: Installs the e-nrdot-collector (internal NR build with nrserviceid extension) alongside the New Relic eBPF agent for host + process metrics + OHI support. Runs a curated eBPF-infra config (no file_log). Pulled in automatically as a dependency of ebpf-agent-installer.
+repository: https://github.com/anmol-ap/nrdot-collector-releases
 
 dependencies:
   - ebpf-agent-installer
@@ -51,7 +51,6 @@ install:
       cmds:
         - task: assert_pre_req
         - task: install_collector
-        - task: replace_with_e_nrdot
         - task: write_ebpf_config
         - task: configure_env
         - task: ensure_ebpf_config
@@ -79,80 +78,36 @@ install:
     install_collector:
       cmds:
         - |
-          COLLECTOR_DISTRO="nrdot-collector"
+          COLLECTOR_DISTRO="e-nrdot-collector"
+          STAGED_DEB="/tmp/e-nrdot-collector.deb"
 
-          COLLECTOR_VERSION=$(curl -s https://api.github.com/repos/newrelic/nrdot-collector-releases/releases/latest \
-            | grep '"tag_name"' \
-            | sed -E 's/.*"tag_name": "([^"]+)".*/\1/')
+          if dpkg -l | grep -q "^ii.*e-nrdot-collector "; then
+            INSTALLED_VERSION=$(dpkg -l e-nrdot-collector | awk '/^ii/{print $3}' | sed 's/^[0-9]*://')
+            echo "e-nrdot-collector ${INSTALLED_VERSION} is already installed. Skipping."
+            exit 0
+          fi
 
-          if [ -z "$COLLECTOR_VERSION" ]; then
-            echo "Failed to fetch the latest release version from GitHub. Please check your internet connection." >&2
+          if [ ! -f "$STAGED_DEB" ]; then
+            echo "e-nrdot-collector package not found at ${STAGED_DEB}." >&2
+            echo "Please stage the package before running this recipe:" >&2
+            echo "  scp e-nrdot-collector_*_linux_amd64.deb <host>:${STAGED_DEB}" >&2
             exit 1
           fi
 
-          if dpkg -l | grep -q "^ii.*nrdot-collector "; then
-            INSTALLED_VERSION=$(dpkg -l nrdot-collector | awk '/^ii/{print $3}' | sed 's/^[0-9]*://')
-            if [ "$INSTALLED_VERSION" = "$COLLECTOR_VERSION" ]; then
-              echo "nrdot-collector ${COLLECTOR_VERSION} is already installed. Skipping download."
-              exit 0
-            else
-              echo "Upgrading nrdot-collector from ${INSTALLED_VERSION} to ${COLLECTOR_VERSION}"
-            fi
-          else
-            echo "Installing ${COLLECTOR_DISTRO} version: ${COLLECTOR_VERSION}"
-          fi
-
-          ARCH="amd64"
-          IS_ARM=$(uname -m | grep -i 'aarch64' | wc -l)
-          if [ $IS_ARM -gt 0 ]; then
-            ARCH="arm64"
-          fi
-
-          DOWNLOAD_URL="https://github.com/newrelic/nrdot-collector-releases/releases/download/${COLLECTOR_VERSION}/${COLLECTOR_DISTRO}_${COLLECTOR_VERSION}_linux_${ARCH}.deb"
-          echo "Downloading from: ${DOWNLOAD_URL}"
-
-          curl -L --output /tmp/nrdot-collector.deb "$DOWNLOAD_URL"
-          if [ $? -ne 0 ]; then
-            echo "Failed to download the nrdot-collector package." >&2
-            exit 1
-          fi
-
-          DEBIAN_FRONTEND=noninteractive dpkg -i /tmp/nrdot-collector.deb
+          echo "Installing ${COLLECTOR_DISTRO} from ${STAGED_DEB}..."
+          DEBIAN_FRONTEND=noninteractive dpkg -i "$STAGED_DEB"
           if [ $? -ne 0 ]; then
             echo "dpkg install failed, attempting to fix broken dependencies..." >&2
             apt-get install -f -y
             if [ $? -ne 0 ]; then
-              echo "Failed to install the nrdot-collector package." >&2
+              echo "Failed to install the e-nrdot-collector package." >&2
               exit 1
             fi
           fi
 
-          rm -f /tmp/nrdot-collector.deb
+          rm -f "$STAGED_DEB"
           echo "${COLLECTOR_DISTRO} installed successfully."
       silent: true
-
-    # Replace the stock nrdot binary with e-nrdot-collector if pre-staged at
-    # /tmp/e-nrdot-collector. The e-nrdot-collector binary is an internal NR build
-    # that adds the profiles pipeline (for profiler support) and the nrserviceid
-    # extension. The deb package is still installed first to set up the systemd
-    # unit, config dirs and service user; only the binary is swapped here.
-    # Skipped silently when the pre-staged binary is not present.
-    replace_with_e_nrdot:
-      cmds:
-        - |
-          E_NRDOT="/tmp/e-nrdot-collector"
-          NRDOT_BIN=$(command -v nrdot-collector 2>/dev/null || echo "/usr/bin/nrdot-collector")
-
-          if [ ! -f "$E_NRDOT" ]; then
-            echo "e-nrdot-collector not pre-staged at ${E_NRDOT}. Using stock nrdot-collector."
-            exit 0
-          fi
-
-          echo "Replacing stock nrdot-collector with e-nrdot-collector..."
-          systemctl stop nrdot-collector.service 2>/dev/null || true
-          cp "$E_NRDOT" "$NRDOT_BIN"
-          chmod 755 "$NRDOT_BIN"
-          echo "e-nrdot-collector installed at ${NRDOT_BIN}."
 
     # Write the eBPF-infra base config (host + process metrics, no file_log)
     # create-if-missing so customer hand-edits survive re-runs. This is the
@@ -162,8 +117,8 @@ install:
     write_ebpf_config:
       cmds:
         - |
-          EBPF_CONFIG="/etc/nrdot-collector/ebpf-infra-config.yaml"
-          mkdir -p /etc/nrdot-collector
+          EBPF_CONFIG="/etc/e-nrdot-collector/ebpf-infra-config.yaml"
+          mkdir -p /etc/e-nrdot-collector
 
           if [ -f "$EBPF_CONFIG" ]; then
             echo "${EBPF_CONFIG} already exists. Leaving customer config untouched."
@@ -175,9 +130,13 @@ install:
           # Trimmed from the stock nrdot host config: file_log and otlp receiver removed
           # (host logs are out of scope; the eBPF agent exports directly to New Relic).
           # Every credential/endpoint is an ${env:...} ref resolved from
-          # nrdot-collector.conf at runtime.
+          # e-nrdot-collector.conf at runtime.
           extensions:
             health_check:
+            nrserviceidextension:
+              endpoint: "http://127.0.0.1:9445"
+              timeout: 2s
+              poll_interval: 10s
 
           receivers:
             # OTLP receiver for OBI (traces/metrics) and profiler (profiles).
@@ -296,6 +255,8 @@ install:
                   mute_process_all_errors: true
 
           processors:
+            nrserviceidprocessor:
+              extension: nrserviceidextension
             metrics_transform:
               transforms:
                 # One host-wide value per state, grouped as the infrastructure agent does
@@ -426,17 +387,16 @@ install:
                 api-key: ${env:NEW_RELIC_LICENSE_KEY}
 
           service:
-            extensions: [health_check]
+            extensions: [health_check, nrserviceidextension]
             pipelines:
               traces/obi:
                 receivers: [otlp]
-                processors: [memory_limiter, batch]
+                processors: [memory_limiter, nrserviceidprocessor, batch]
                 exporters: [otlphttp]
               metrics/obi:
                 receivers: [otlp]
-                processors: [memory_limiter, batch]
+                processors: [memory_limiter, nrserviceidprocessor, batch]
                 exporters: [otlphttp]
-              # batch processor does not support profiles telemetry in stock nrdot-collector.
               profiles/profiler:
                 receivers: [otlp]
                 processors: [memory_limiter]
@@ -468,7 +428,7 @@ install:
     configure_env:
       cmds:
         - |
-          COLLECTOR_DISTRO="nrdot-collector"
+          COLLECTOR_DISTRO="e-nrdot-collector"
           CONFIG_DIR="/etc/${COLLECTOR_DISTRO}"
           CONFIG_FILE="${CONFIG_DIR}/${COLLECTOR_DISTRO}.conf"
 
@@ -513,9 +473,9 @@ install:
     ensure_ebpf_config:
       cmds:
         - |
-          CONFIG_FILE="/etc/nrdot-collector/nrdot-collector.conf"
-          EBPF_CONFIG="/etc/nrdot-collector/ebpf-infra-config.yaml"
-          STOCK_CONFIG="/etc/nrdot-collector/config.yaml"
+          CONFIG_FILE="/etc/e-nrdot-collector/e-nrdot-collector.conf"
+          EBPF_CONFIG="/etc/e-nrdot-collector/ebpf-infra-config.yaml"
+          STOCK_CONFIG="/etc/e-nrdot-collector/config.yaml"
 
           if [ ! -f "$EBPF_CONFIG" ]; then
             echo "WARNING: ${EBPF_CONFIG} not found - config was not written." >&2
@@ -561,7 +521,7 @@ install:
     start_collector:
       cmds:
         - |
-          COLLECTOR_DISTRO="nrdot-collector"
+          COLLECTOR_DISTRO="e-nrdot-collector"
           systemctl daemon-reload
           if systemctl is-active --quiet "${COLLECTOR_DISTRO}.service" 2>/dev/null; then
             echo "${COLLECTOR_DISTRO} is running. Restarting to apply eBPF-infra config..."
@@ -576,7 +536,7 @@ install:
     assert_collector_status_ok:
       cmds:
         - |
-          COLLECTOR_DISTRO="nrdot-collector"
+          COLLECTOR_DISTRO="e-nrdot-collector"
           MAX_RETRIES=30
           TRIES=0
           echo "Waiting for ${COLLECTOR_DISTRO} to start..."
@@ -597,7 +557,7 @@ install:
 
 postInstall:
   info: |2
-      eBPF-infra collector config: /etc/nrdot-collector/ebpf-infra-config.yaml
-      Env config:                  /etc/nrdot-collector/nrdot-collector.conf
-      Service status:              systemctl status nrdot-collector
+      eBPF-infra collector config: /etc/e-nrdot-collector/ebpf-infra-config.yaml
+      Env config:                  /etc/e-nrdot-collector/e-nrdot-collector.conf
+      Service status:              systemctl status e-nrdot-collector
       Docs:                        https://docs.newrelic.com/docs/opentelemetry/nrdot/

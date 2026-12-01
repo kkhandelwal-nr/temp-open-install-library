@@ -68,7 +68,7 @@ install:
           echo ""
           echo "Service status:"
           echo "  systemctl status newrelic-ebpf-agent"
-          echo "  systemctl status nrdot-collector"
+          echo "  systemctl status e-nrdot-collector"
           echo "  systemctl status otel-ebpf-instrument"
           echo "  systemctl status newrelic-profiler"
           echo ""
