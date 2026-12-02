@@ -133,7 +133,7 @@ install:
           # e-nrdot-collector.conf at runtime.
           extensions:
             health_check:
-            nrserviceidextension:
+            nrserviceid:
               endpoint: "http://127.0.0.1:9445"
               timeout: 2s
               poll_interval: 10s
@@ -255,8 +255,8 @@ install:
                   mute_process_all_errors: true
 
           processors:
-            nrserviceidprocessor:
-              extension: nrserviceidextension
+            nrserviceid:
+              extension: nrserviceid
             metrics_transform:
               transforms:
                 # One host-wide value per state, grouped as the infrastructure agent does
@@ -387,15 +387,15 @@ install:
                 api-key: ${env:NEW_RELIC_LICENSE_KEY}
 
           service:
-            extensions: [health_check, nrserviceidextension]
+            extensions: [health_check, nrserviceid]
             pipelines:
               traces/obi:
                 receivers: [otlp]
-                processors: [memory_limiter, nrserviceidprocessor, batch]
+                processors: [memory_limiter, nrserviceid, batch]
                 exporters: [otlphttp]
               metrics/obi:
                 receivers: [otlp]
-                processors: [memory_limiter, nrserviceidprocessor, batch]
+                processors: [memory_limiter, nrserviceid, batch]
                 exporters: [otlphttp]
               profiles/profiler:
                 receivers: [otlp]

@@ -351,6 +351,10 @@ install:
           # Accepted values: 'true' (always send), 'false' (never send)
           # and 'auto' (send only when APM is not attached)
           reportLogs: "${REPORT_LOGS:-false}"
+          # -- Expose the entity endpoint on 127.0.0.1:9445 (/v1/entities).
+          # Required by the nrserviceid extension in e-nrdot-collector to discover
+          # which processes have a New Relic APM agent attached (for OBI deduplication).
+          entityEndpointEnabled: ${ENTITY_ENDPOINT_ENABLED:-true}
           # -- Enable agent/entity metadata reporting. When enabled (default), the agent
           # exports agent and entity metadata to New Relic over HTTP. Set to false to
           # disable the metadata reporting HTTP export path entirely.
