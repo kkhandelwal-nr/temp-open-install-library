@@ -340,7 +340,7 @@ install:
           # Controls APM data reporting. Accepted values: 'true' (always send),
           # 'false' (never send), 'auto' (send only when neither APM nor
           # OTel agent is attached)
-          reportApmData: "${REPORT_APM_DATA:-auto}"
+          reportApmData: "${REPORT_APM_DATA:-false}"
           # -- Enable network metrics reporting. When enabled, the agent
           # collects and reports network metrics including TCP statistics.
           # Controls network metrics reporting.
@@ -351,7 +351,7 @@ install:
           # collects and reports logs. Controls log reporting.
           # Accepted values: 'true' (always send), 'false' (never send)
           # and 'auto' (send only when APM is not attached)
-          reportLogs: "${REPORT_LOGS:-false}"
+          reportLogs: "${REPORT_LOGS:-auto}"
           # -- Expose the entity endpoint on 127.0.0.1:9445 (/v1/entities).
           # Required by the nrserviceid extension in e-nrdot-collector to discover
           # which processes have a New Relic APM agent attached (for OBI deduplication).
