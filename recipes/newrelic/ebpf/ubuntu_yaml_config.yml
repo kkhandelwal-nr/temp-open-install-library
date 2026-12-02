@@ -246,7 +246,7 @@ install:
                         apt-get install -y "$LOCAL_PACKAGE_PATH" || log_error_and_exit "Failed to install local Debian package after resolving dependencies."
                     }
                     echo "Debian package and its dependencies installed successfully."
-                    exit 123
+                    exit 0
                 else
                     log_error_and_exit "The provided path does not point to a valid file: $LOCAL_PACKAGE_PATH"
                 fi
@@ -618,38 +618,35 @@ install:
     install_ebpf_agent:
       status:
         - |
-          # Skip apt install when a local package was provided — it is already installed
-          # and we must not let apt overwrite it with a potentially different public version.
-          if [[ -n "${LOCAL_PACKAGE_PATH:-}" ]] && dpkg -l | grep -q "^ii.*newrelic-ebpf-agent"; then
-            echo "Local package already installed, skipping apt install."
+          if dpkg -l | grep -q "^ii.*newrelic-ebpf-agent"; then
+            echo "newrelic-ebpf-agent is already installed. Skipping."
             exit 0
           fi
           exit 1
       cmds:
         - |
-          export DEBIAN_FRONTEND=noninteractive
-          OPTIONS="-o DPkg::Lock::Timeout=60"
+          LOCAL_DEB="/tmp/newrelic-ebpf-agent.deb"
 
-          # Install the eBPF agent package
-          apt-get $OPTIONS install -yq --no-install-recommends newrelic-ebpf-agent || {
-            # apt returned non-zero - check if eBPF agent was actually installed despite the error.
-            # dpkg exits non-zero when any package fails to configure, even ones unrelated to the
-            # eBPF agent (e.g. a broken nginx whose post-install script fails to bind its port).
+          if [ ! -f "$LOCAL_DEB" ]; then
+            echo "" >&2
+            echo -e "\e[31mERROR:\e[0m Local package not found at ${LOCAL_DEB}." >&2
+            echo "Please stage the eBPF agent package at ${LOCAL_DEB} before running this recipe." >&2
+            echo "" >&2
+            exit 1
+          fi
+
+          echo "Installing eBPF agent from local package: ${LOCAL_DEB}"
+          echo "NOTE: Using pre-staged local package — public apt repo is NOT used."
+          DEBIAN_FRONTEND=noninteractive dpkg -i "$LOCAL_DEB"
+          if [ $? -ne 0 ]; then
+            echo "dpkg install failed, attempting to fix broken dependencies..."
+            apt-get install -f -y
             if ! dpkg -l | grep -q "^ii.*newrelic-ebpf-agent"; then
-              echo "Attempting to configure the packages again"
-              dpkg --configure -a 2>/dev/null || true
-              apt-get $OPTIONS install -f -yq 2>/dev/null || true
-              if ! dpkg -l | grep -q "^ii.*newrelic-ebpf-agent"; then
-                echo ""
-                echo -e "\e[31mERROR:\e[0m newrelic-ebpf-agent installation failed. Aborting installation."
-                echo ""
-                exit 1
-              fi
+              echo -e "\e[31mERROR:\e[0m newrelic-ebpf-agent installation failed." >&2
+              exit 1
             fi
-          }
-
+          fi
           echo "eBPF agent package installed successfully."
-
       silent: true
     
     # When the eBPF agent is installed alongside Agent Control, the default services are disabled
