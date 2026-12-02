@@ -241,11 +241,12 @@ install:
                     echo "Installing the provided Debian package..."
                     apt-get install -y "$LOCAL_PACKAGE_PATH" || {
                         echo "Resolving missing dependencies for the Debian package..."
-                        apt-get update -y || log_error_and_exit "Failed to perform apt-get upgrade."
+                        apt-get update -y || log_error_and_exit "Failed to perform apt-get update."
                         apt-get install -f -y || log_error_and_exit "Failed to resolve dependencies for the Debian package."
+                        apt-get install -y "$LOCAL_PACKAGE_PATH" || log_error_and_exit "Failed to install local Debian package after resolving dependencies."
                     }
                     echo "Debian package and its dependencies installed successfully."
-                    exit 0
+                    exit 123
                 else
                     log_error_and_exit "The provided path does not point to a valid file: $LOCAL_PACKAGE_PATH"
                 fi
