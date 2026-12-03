@@ -290,7 +290,7 @@ install:
           # -- Unique name for the deployment to identify data posting via eBPF Agent
           deploymentName: "${DEPLOYMENT_NAME:-}"
           # -- If using a customSecretLicenseKey, you must supply your
-          # region "US"/"EU". Otherwise, leave this value as an empty string.
+          # region "US"/"EU"/"JP"/"GOV". Otherwise, leave this value as an empty string.
           region: "${NEW_RELIC_REGION}"
           # -- Custom OTLP endpoint URL. When set, this takes precedence over the region-based static endpoints.
           customOtlpEndpoint: ""
@@ -356,6 +356,9 @@ install:
           # Required by the nrserviceid extension in e-nrdot-collector to discover
           # which processes have a New Relic APM agent attached (for OBI deduplication).
           entityEndpointEnabled: ${ENTITY_ENDPOINT_ENABLED:-true}
+          # -- Enable high security mode. When enabled, forces the strictest data-capture
+          # settings across monitored features (stage 1: forces ai_monitoring.genAICaptureMessageContent off)
+          highSecurityMode: ${HIGH_SECURITY_MODE:-false}
           # -- Enable agent/entity metadata reporting. When enabled (default), the agent
           # exports agent and entity metadata to New Relic over HTTP. Set to false to
           # disable the metadata reporting HTTP export path entirely.
@@ -559,6 +562,8 @@ install:
               spans:
                 enabled: true
                 samplingLatency: "p50"
+            websocket:
+              enabled: true
 
           EOS
 
