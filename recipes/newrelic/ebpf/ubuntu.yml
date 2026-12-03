@@ -610,7 +610,7 @@ install:
           echo "eBPF agent package installed successfully."
 
       silent: true
-    
+
     # When the eBPF agent is installed alongside Agent Control, the default services are disabled
     # and the binary execution is orchestrated by Agent Control
     disable_service_for_agent_control:

@@ -85,17 +85,17 @@ install:
           # Verify NRDOT OTLP receiver is listening on localhost:4317 before proceeding.
           MAX_RETRIES=10
           TRIES=0
-          echo "Checking that the NRDOT OTLP receiver is listening on 127.0.0.1:4320..."
+          echo "Checking that the NRDOT OTLP receiver is listening on 127.0.0.1:4317..."
           while [ $TRIES -lt $MAX_RETRIES ]; do
             TRIES=$((TRIES + 1))
-            if ss -tlnp 2>/dev/null | grep -q '127.0.0.1:4320\|0\.0\.0\.0:4320'; then
+            if ss -tlnp 2>/dev/null | grep -q '127.0.0.1:4317\|0\.0\.0\.0:4317'; then
               echo "NRDOT OTLP receiver is ready."
               exit 0
             fi
             sleep 2
           done
           echo "" >&2
-          echo "ERROR: NRDOT OTLP receiver is not listening on port 4320." >&2
+          echo "ERROR: NRDOT OTLP receiver is not listening on port 4317." >&2
           echo "Ensure nrdot-collector-ebpf-host is installed and running before installing the profiler." >&2
           echo "" >&2
           exit 1
@@ -151,7 +151,7 @@ install:
               reporter_interval: ${REPORTER_INTERVAL}
           exporters:
             otlp:
-              endpoint: 127.0.0.1:4320
+              endpoint: 127.0.0.1:4317
               tls:
                 insecure: true
           service:

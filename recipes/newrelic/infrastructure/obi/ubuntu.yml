@@ -3,7 +3,7 @@
 
 name: obi-installer
 displayName: OpenTelemetry eBPF Instrumentation (OBI)
-description: Installs OBI alongside the NRDOT collector for automatic process instrumentation. OBI exports OTLP traces and metrics to the local NRDOT OTLP receiver (127.0.0.1:4320), which forwards them to New Relic.
+description: Installs OBI alongside the NRDOT collector for automatic process instrumentation. OBI exports OTLP traces and metrics to the local NRDOT OTLP receiver (127.0.0.1:4317), which forwards them to New Relic.
 repository: https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation
 
 dependencies:
@@ -77,17 +77,17 @@ install:
           # OBI sends traces/metrics there; without it data would be dropped from the start.
           MAX_RETRIES=10
           TRIES=0
-          echo "Checking that the NRDOT OTLP receiver is listening on 127.0.0.1:4320..."
+          echo "Checking that the NRDOT OTLP receiver is listening on 127.0.0.1:4317..."
           while [ $TRIES -lt $MAX_RETRIES ]; do
             TRIES=$((TRIES + 1))
-            if ss -tlnp 2>/dev/null | grep -q '127.0.0.1:4320\|0\.0\.0\.0:4320'; then
+            if ss -tlnp 2>/dev/null | grep -q '127.0.0.1:4317\|0\.0\.0\.0:4317'; then
               echo "NRDOT OTLP receiver is ready."
               exit 0
             fi
             sleep 2
           done
           echo "" >&2
-          echo "ERROR: NRDOT OTLP receiver is not listening on port 4320." >&2
+          echo "ERROR: NRDOT OTLP receiver is not listening on port 4317." >&2
           echo "Ensure nrdot-collector-ebpf-host is installed and running before installing OBI." >&2
           echo "" >&2
           exit 1
@@ -170,7 +170,7 @@ install:
           cat > "$OBI_ENV_FILE" <<EOV
           # OBI environment configuration
           # Data is sent to the local NRDOT OTLP receiver, which forwards it to New Relic.
-          OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4320
+          OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317
           OTEL_EXPORTER_OTLP_PROTOCOL=grpc
           OTEL_EXPORTER_OTLP_HEADERS=api-key=${NEW_RELIC_LICENSE_KEY}
           GOGC=30
@@ -257,4 +257,4 @@ postInstall:
       OBI environment config: /etc/obi/obi.env
       Systemd unit:           /etc/systemd/system/obi.service
       Service status:         systemctl status obi
-      Data flows to NRDOT:    127.0.0.1:4320 -> New Relic
+      Data flows to NRDOT:    127.0.0.1:4317 -> New Relic

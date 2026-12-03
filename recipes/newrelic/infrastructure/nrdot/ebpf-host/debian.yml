@@ -140,16 +140,16 @@ install:
 
           receivers:
             # OTLP receiver for OBI (traces/metrics) and profiler (profiles).
-            # OBI and the profiler connect to 127.0.0.1:4320 on this host.
+            # OBI and the profiler connect to 127.0.0.1:4317 (gRPC) on this host.
             # NOTE: profiles pipeline requires +service.profilesSupport feature gate
             # on nrdot-collector; not available in the v2.5.0 binary distribution.
             # OBI traces and metrics flow correctly; profile data may be dropped.
             otlp:
               protocols:
                 grpc:
-                  endpoint: "127.0.0.1:4320"
+                  endpoint: "127.0.0.1:4317"
                 http:
-                  endpoint: "127.0.0.1:4321"
+                  endpoint: "127.0.0.1:4318"
 
             host_metrics:
               collection_interval: 60s
@@ -269,7 +269,7 @@ install:
                     # DB client span with only an operation (Redis, multi-table SELECT) -> Datastore/operation//
                     - set(span.name, Concat(["Datastore/operation", span.attributes["db.system.name"], span.attributes["db.operation.name"]], "/")) where span.kind.string == "Client" and span.attributes["db.system.name"] != nil and span.attributes["db.collection.name"] == nil and span.attributes["db.operation.name"] != nil and not IsMatch(span.name, "^(Datastore|External)/")
                     # HTTP client -> External/ ; OBI names these " ", so the route is kept from the old name.
-                    - replace_pattern(span.name, "^(\S+)(?:\s(.*))?$", Concat(["External/$$1 ", span.attributes["server.address"], "$$2"], "")) where span.kind.string == "Client" and span.attributes["http.request.method"] != nil and span.attributes["server.address"] != nil and not IsMatch(span.name, "^(Datastore|External)/")
+                    - replace_pattern(span.name, "^([^ ]+)(?:[ ](.*))?$", Concat(["External/$$1 ", span.attributes["server.address"], "$$2"], "")) where span.kind.string == "Client" and span.attributes["http.request.method"] != nil and span.attributes["server.address"] != nil and not IsMatch(span.name, "^(Datastore|External)/")
                     # gRPC client -> External//gRPC// ; spans without server.address are left alone.
                     - set(span.name, Concat(["External", span.attributes["server.address"], "gRPC", span.attributes["rpc.method"]], "/")) where span.kind.string == "Client" and span.attributes["rpc.system.name"] == "grpc" and span.attributes["server.address"] != nil and span.attributes["rpc.method"] != nil and not IsMatch(span.name, "^(Datastore|External)/")
                     # DNS (INTERNAL kind in OBI) -> External/dns
