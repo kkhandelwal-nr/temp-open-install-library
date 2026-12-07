@@ -139,11 +139,11 @@ install:
               poll_interval: 10s
 
           receivers:
-            # OTLP receiver for OBI (traces/metrics) and profiler (profiles).
-            # OBI and the profiler connect to 127.0.0.1:4317 (gRPC) on this host.
+            # OTLP receiver for the eBPF agent and profiler (profiles).
+            # The eBPF agent and profiler connect to 127.0.0.1:4317 (gRPC) on this host.
             # NOTE: profiles pipeline requires +service.profilesSupport feature gate
             # on nrdot-collector; not available in the v2.5.0 binary distribution.
-            # OBI traces and metrics flow correctly; profile data may be dropped.
+            # Profile data may be dropped until that feature gate is available.
             otlp:
               protocols:
                 grpc:
@@ -257,23 +257,6 @@ install:
           processors:
             nrserviceid:
               extension: nrserviceid
-            # Renames OBI client spans to New Relic Datastore/External names; guard keeps it idempotent.
-            # $$ is the collector-config escape for a literal $ (regex capture group in the replacement).
-            transform/obi_span_names:
-              error_mode: ignore
-              trace_statements:
-                - context: span
-                  statements:
-                    # DB client span with table and operation -> Datastore/statement///
-                    - set(span.name, Concat(["Datastore/statement", span.attributes["db.system.name"], span.attributes["db.collection.name"], span.attributes["db.operation.name"]], "/")) where span.kind.string == "Client" and span.attributes["db.system.name"] != nil and span.attributes["db.collection.name"] != nil and span.attributes["db.operation.name"] != nil and not IsMatch(span.name, "^(Datastore|External)/")
-                    # DB client span with only an operation (Redis, multi-table SELECT) -> Datastore/operation//
-                    - set(span.name, Concat(["Datastore/operation", span.attributes["db.system.name"], span.attributes["db.operation.name"]], "/")) where span.kind.string == "Client" and span.attributes["db.system.name"] != nil and span.attributes["db.collection.name"] == nil and span.attributes["db.operation.name"] != nil and not IsMatch(span.name, "^(Datastore|External)/")
-                    # HTTP client -> External/ ; OBI names these " ", so the route is kept from the old name.
-                    - replace_pattern(span.name, "^([^ ]+)(?:[ ](.*))?$", Concat(["External/$$1 ", span.attributes["server.address"], "$$2"], "")) where span.kind.string == "Client" and span.attributes["http.request.method"] != nil and span.attributes["server.address"] != nil and not IsMatch(span.name, "^(Datastore|External)/")
-                    # gRPC client -> External//gRPC// ; spans without server.address are left alone.
-                    - set(span.name, Concat(["External", span.attributes["server.address"], "gRPC", span.attributes["rpc.method"]], "/")) where span.kind.string == "Client" and span.attributes["rpc.system.name"] == "grpc" and span.attributes["server.address"] != nil and span.attributes["rpc.method"] != nil and not IsMatch(span.name, "^(Datastore|External)/")
-                    # DNS (INTERNAL kind in OBI) -> External/dns
-                    - set(span.name, Concat(["External/dns ", span.attributes["dns.question.name"]], "")) where span.attributes["dns.question.name"] != nil and not IsMatch(span.name, "^(Datastore|External)/")
             metrics_transform:
               transforms:
                 # One host-wide value per state, grouped as the infrastructure agent does
@@ -406,11 +389,11 @@ install:
           service:
             extensions: [health_check, nrserviceid]
             pipelines:
-              traces/obi:
+              traces/otlp:
                 receivers: [otlp]
-                processors: [memory_limiter, nrserviceid, transform/obi_span_names, batch]
+                processors: [memory_limiter, nrserviceid, batch]
                 exporters: [otlphttp]
-              metrics/obi:
+              metrics/otlp:
                 receivers: [otlp]
                 processors: [memory_limiter, nrserviceid, batch]
                 exporters: [otlphttp]

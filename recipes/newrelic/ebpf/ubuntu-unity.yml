@@ -6,14 +6,13 @@ displayName: New Relic eBPF Unity Agent
 description: >
   Installs the full New Relic eBPF observability stack in a single command:
   eBPF agent (APM/spans/network metrics), NRDOT collector (host metrics + OTLP receiver),
-  OBI (auto-instrumentation), and profiler (CPU profiling, alpha).
+  and profiler (CPU profiling, alpha).
   All component dependencies are resolved and installed in the correct order automatically.
 repository: https://github.com/newrelic/newrelic-ebpf-agent
 
 dependencies:
   - ebpf-agent-installer
   - nrdot-collector-ebpf-host
-  - obi-installer
   - profiler-installer
 
 installTargets:
@@ -30,7 +29,6 @@ keywords:
   - eBPF
   - Unity
   - OpenTelemetry
-  - OBI
   - Profiler
   - NRDOT
   - Infrastructure
@@ -63,13 +61,11 @@ install:
           echo "Components installed:"
           echo "  eBPF Agent    - APM, spans, network metrics -> New Relic"
           echo "  NRDOT         - Host/process metrics, OTLP receiver -> New Relic"
-          echo "  OBI           - Auto-instrumentation -> NRDOT -> New Relic"
           echo "  Profiler      - CPU profiling -> NRDOT -> New Relic (alpha)"
           echo ""
           echo "Service status:"
           echo "  systemctl status newrelic-ebpf-agent"
           echo "  systemctl status e-nrdot-collector"
-          echo "  systemctl status otel-ebpf-instrument"
           echo "  systemctl status newrelic-profiler"
           echo ""
 
@@ -78,13 +74,12 @@ postInstall:
       New Relic eBPF Unity Agent is running.
 
       Data flow:
-        OBI / Profiler -> NRDOT (127.0.0.1:4317) -> New Relic
-        eBPF Agent                               -> New Relic
+        Profiler   -> NRDOT (127.0.0.1:4317) -> New Relic
+        eBPF Agent -> NRDOT (127.0.0.1:4317) -> New Relic
 
       Config files:
         /etc/newrelic-ebpf-agent/newrelic-ebpf-agent.yaml
         /etc/nrdot-collector/ebpf-infra-config.yaml
-        /etc/obi/obi.env
         /etc/newrelic-profiler/config.yaml
 
       To uninstall all components:

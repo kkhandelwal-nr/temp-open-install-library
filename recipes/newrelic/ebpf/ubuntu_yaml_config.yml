@@ -330,10 +330,10 @@ install:
           # This is useful when auto discovery of distribution linux headers
           # path fails.
           distroKernelHeadersPath: ""
-          # -- OTLP receiver for OBI co-installation. Disabled here because OBI and
-          # the profiler route through the nrdot OTLP receiver (127.0.0.1:4320)
-          # instead. Explicitly set to false so the embedded collector in the
-          # otel-collector-embedded build does not bind 4317 and conflict with nrdot.
+          # -- OTLP receiver in the embedded agent collector. Disabled here because
+          # the eBPF agent routes through the nrdot OTLP receiver (127.0.0.1:4317)
+          # instead. Explicitly set to false so the embedded collector does not bind
+          # 4317 and conflict with nrdot.
           otlpReceiver:
             enabled: false
           # -- Enable APM data reporting. When enabled, the agent collects
@@ -341,7 +341,7 @@ install:
           # Controls APM data reporting. Accepted values: 'true' (always send),
           # 'false' (never send), 'auto' (send only when neither APM nor
           # OTel agent is attached)
-          reportApmData: "${REPORT_APM_DATA:-false}"
+          reportApmData: "${REPORT_APM_DATA:-auto}"
           # -- Enable network metrics reporting. When enabled, the agent
           # collects and reports network metrics including TCP statistics.
           # Controls network metrics reporting.
@@ -355,7 +355,7 @@ install:
           reportLogs: "${REPORT_LOGS:-auto}"
           # -- Expose the entity endpoint on 127.0.0.1:9445 (/v1/entities).
           # Required by the nrserviceid extension in e-nrdot-collector to discover
-          # which processes have a New Relic APM agent attached (for OBI deduplication).
+          # which processes have a New Relic APM agent attached.
           entityEndpointEnabled: ${ENTITY_ENDPOINT_ENABLED:-true}
           # -- Enable high security mode. When enabled, forces the strictest data-capture
           # settings across monitored features (stage 1: forces ai_monitoring.genAICaptureMessageContent off)
