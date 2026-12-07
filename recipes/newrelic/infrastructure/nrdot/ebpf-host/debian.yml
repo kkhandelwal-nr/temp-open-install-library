@@ -403,7 +403,7 @@ install:
                 exporters: [otlphttp]
               profiles/profiler:
                 receivers: [otlp]
-                processors: [memory_limiter]
+                processors: [memory_limiter, nrserviceid]
                 exporters: [otlphttp]
               metrics/host:
                 receivers: [host_metrics]
@@ -468,6 +468,17 @@ install:
 
           chmod 600 "$CONFIG_FILE"
           echo "Configuration written to ${CONFIG_FILE}"
+
+          # nrserviceid needs the agent's entity endpoint open on 127.0.0.1:9445.
+          # The eBPF agent defaults it to false; enable it now that we know nrserviceid
+          # is being installed, then restart the agent so the port is bound before
+          # the nrdot collector starts.
+          EBPF_AGENT_CONFIG="/etc/newrelic-ebpf-agent/newrelic-ebpf-agent.yaml"
+          if [ -f "$EBPF_AGENT_CONFIG" ]; then
+            sed -i 's/^\(\s*entityEndpointEnabled:\).*/\1 true/' "$EBPF_AGENT_CONFIG"
+            systemctl restart newrelic-ebpf-agent || true
+            echo "Enabled entity endpoint in eBPF agent config for nrserviceid"
+          fi
 
     # Point OTELCOL_OPTIONS at our eBPF-infra config INSTEAD of the stock
     # config.yaml: drop the stock default (it carries file_log), keep any OHI

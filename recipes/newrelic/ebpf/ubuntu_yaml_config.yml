@@ -374,10 +374,11 @@ install:
           # Accepted values: 'true' (always send), 'false' (never send)
           # and 'auto' (send only when APM is not attached)
           reportLogs: "${REPORT_LOGS:-auto}"
-          # -- Expose the entity endpoint on 127.0.0.1:9445 (/v1/entities).
-          # Required by the nrserviceid extension in e-nrdot-collector to discover
-          # which processes have a New Relic APM agent attached.
-          entityEndpointEnabled: ${ENTITY_ENDPOINT_ENABLED:-true}
+          # -- Expose the entity endpoint on 127.0.0.1:9445 (/v1/entities). Required by
+          # nrserviceid in e-nrdot-collector for APM deduplication and profiler service
+          # naming. Disabled by default; enabled automatically when nrdot-collector-ebpf-host
+          # is installed.
+          entityEndpointEnabled: ${ENTITY_ENDPOINT_ENABLED:-false}
           # -- Enable high security mode. When enabled, forces the strictest data-capture
           # settings across monitored features (stage 1: forces ai_monitoring.genAICaptureMessageContent off)
           highSecurityMode: ${HIGH_SECURITY_MODE:-false}
