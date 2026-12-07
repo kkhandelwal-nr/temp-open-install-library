@@ -397,6 +397,10 @@ install:
                 receivers: [otlp]
                 processors: [memory_limiter, nrserviceid, batch]
                 exporters: [otlphttp]
+              logs/otlp:
+                receivers: [otlp]
+                processors: [memory_limiter, nrserviceid, batch]
+                exporters: [otlphttp]
               profiles/profiler:
                 receivers: [otlp]
                 processors: [memory_limiter]

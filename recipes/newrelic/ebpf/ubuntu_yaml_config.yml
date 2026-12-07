@@ -299,6 +299,11 @@ install:
           customOtlpEndpointTlsEnabled: true
           # -- Path to custom certificates for OTLP endpoint TLS.
           customOtlpEndpointTlsCertPath: ""
+          # -- Endpoint for agent/entity metadata reporting. If empty, resolves from region, independently of otlpEndpoint.
+          metadataEndpoint: ""
+          # -- CA cert for the metadata endpoint's own TLS. Independent of
+          # customOtlpEndpointTlsCertPath; if empty, uses the embedded bundle.
+          metadataTlsCertPath: ""
           # -- HTTP/HTTPS proxy configuration for OTLP endpoint
           # Allows routing telemetry data through corporate proxies
           otlpProxy:
@@ -315,6 +320,22 @@ install:
             # -- Alternative: Complete proxy URL (overrides individual settings above)
             # Format: http://[user:pass@]host:port
             url: "${NEW_RELIC_PROXY_URL:-}"
+          # -- HTTP/HTTPS proxy for agent/entity metadata reporting.
+          # Independent of otlpProxy: use when metadata and OTLP telemetry must route through different proxies.
+          metadataProxy:
+            # -- Proxy hostname (e.g., proxy.example.com). If empty, no proxy is used.
+            host: ""
+            # -- Proxy port. Required when host is set.
+            port: ""
+            # -- Proxy URL scheme: http or https (default: http)
+            scheme: "http"
+            # -- Username for proxy Basic Authentication (optional).
+            user: ""
+            # -- Password for proxy Basic Authentication (optional).
+            password: ""
+            # -- Alternative: Complete proxy URL (overrides individual settings above).
+            # Format: http://[user:pass@]host:port
+            url: ""
           # -- To configure the log level in increasing order of verboseness.
           # -- OFF, FATAL, ERROR, WARNING, INFO, DEBUG
           logLevel: "INFO"
@@ -370,7 +391,7 @@ install:
             # 'auto' (send only when neither APM nor OTel agent is attached)
             enabled: ${AI_MONITORING_ENABLED:-false}
             # samplingLatency represents the sampling latency threshold for the spans to export.
-            # Options: p1, p10, p50, p90, p99.
+            # Options: any percentile from p0 to p99 (e.g., p0, p1, p5, p10, p50, p90, p99).
             samplingLatency: "${AI_MONITORING_SAMPLING_LATENCY:-p50}"
             # -- samplingErrorRate represents the error rate threshold
             # for an HTTP route where surpassing it would mean the
@@ -409,6 +430,13 @@ install:
           #   cluster: "prod-cluster"
           #   environment: "production"
           entityLabels: {}
+
+          # -- Process metrics (process-stats) cadence tuning.
+          processStats:
+            # -- When low data mode is enabled, run the process-stats script every this many seconds
+            # instead of the default 15s. Rounded down to a multiple of 15s; values <30 fall back to 15s.
+            # Ignored when low data mode is off.
+            lowDataModeIntervalSeconds: ${PROCESS_STATS_LOW_DATA_MODE_INTERVAL:-60}
 
           # -- All data drop filters configuration
           # Configure filters to drop all types of data (Network Metrics and APM data) based on config provided
@@ -565,6 +593,12 @@ install:
                 samplingLatency: "p50"
             websocket:
               enabled: true
+              # -- Reports local_port / server.port on INCOMING (server-side) WebSocket metrics.
+              # Off by default: adds one series per listener port.
+              includeServerLocalPort: false
+              # -- Reports remote_port / server.port on OUTGOING (client-side) WebSocket metrics.
+              # Off by default: adds one series per upstream port.
+              includeClientRemotePort: false
 
           EOS
 

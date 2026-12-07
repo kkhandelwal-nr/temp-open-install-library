@@ -143,12 +143,44 @@ install:
 
           mkdir -p "$PROFILER_CONFIG_DIR"
 
+          # Full config override: if PROFILER_CONFIG_FILE_PATH is set, use it directly.
+          if [[ -n "${PROFILER_CONFIG_FILE_PATH:-}" ]]; then
+            if [[ -f "$PROFILER_CONFIG_FILE_PATH" ]]; then
+              cp "$PROFILER_CONFIG_FILE_PATH" "$PROFILER_CONFIG_FILE"
+              chmod 644 "$PROFILER_CONFIG_FILE"
+              echo "Using custom profiler config from $PROFILER_CONFIG_FILE_PATH"
+              exit 0
+            else
+              echo "ERROR: Custom profiler config file not found: $PROFILER_CONFIG_FILE_PATH" >&2
+              exit 1
+            fi
+          fi
+
           cat > "$PROFILER_CONFIG_FILE" <<YAML
           # New Relic eBPF Profiler configuration.
           # Profiles are exported to the local NRDOT OTLP receiver, which forwards them to New Relic.
           receivers:
             profiling:
               reporter_interval: ${REPORTER_INTERVAL}
+          $(
+            # entityNameFilter: PROFILER_ENTITY_NAMES_FILTER is a comma-separated list of entity names
+            # to allow. Only processes matching these names will be profiled.
+            # Example: PROFILER_ENTITY_NAMES_FILTER="my-service,other-service"
+            if [[ -n "${PROFILER_ENTITY_NAMES_FILTER:-}" ]]; then
+              printf "    entity_names_filter:\n"
+              IFS=',' read -ra _NAMES <<< "$PROFILER_ENTITY_NAMES_FILTER"
+              for _name in "${_NAMES[@]}"; do
+                _name=$(printf '%s' "$_name" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+                printf "      - \"%s\"\n" "$_name"
+              done
+            fi
+            # receiverConfig: PROFILER_RECEIVER_CONFIG is a raw YAML string with additional keys
+            # to merge under the profiling receiver block. Use 4-space indentation.
+            # Example: PROFILER_RECEIVER_CONFIG="    sampling_ratio: 0.5"
+            if [[ -n "${PROFILER_RECEIVER_CONFIG:-}" ]]; then
+              printf "%s\n" "$PROFILER_RECEIVER_CONFIG"
+            fi
+          )
           exporters:
             otlp:
               endpoint: 127.0.0.1:4317
