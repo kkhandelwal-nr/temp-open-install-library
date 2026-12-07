@@ -58,6 +58,7 @@ install:
         - task: extract_profiler_binary
         - task: write_profiler_config
         - task: install_systemd_service
+        - task: enable_entity_endpoint
         - task: start_profiler
         - task: assert_profiler_status_ok
 
@@ -224,6 +225,21 @@ install:
           chmod 644 "$SERVICE_FILE"
           systemctl daemon-reload
           echo "Systemd service installed at ${SERVICE_FILE}"
+
+    # nrserviceid in nrdot needs the eBPF agent's entity endpoint open on 127.0.0.1:9445
+    # to name profiler profiles. Enable it now that the profiler is being installed, then
+    # restart the agent so the port is bound before the profiler starts.
+    enable_entity_endpoint:
+      cmds:
+        - |
+          EBPF_AGENT_CONFIG="/etc/newrelic-ebpf-agent/newrelic-ebpf-agent.yaml"
+          if [ -f "$EBPF_AGENT_CONFIG" ]; then
+            sed -i 's/^\(\s*entityEndpointEnabled:\).*/\1 true/' "$EBPF_AGENT_CONFIG"
+            systemctl restart newrelic-ebpf-agent || true
+            echo "Enabled entity endpoint in eBPF agent config for profiler service naming"
+          else
+            echo "WARNING: eBPF agent config not found at ${EBPF_AGENT_CONFIG}; skipping entity endpoint enablement." >&2
+          fi
 
     start_profiler:
       cmds:
