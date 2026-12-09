@@ -452,7 +452,7 @@ install:
               # -- Enable log collection from entities matching the filters below
               enabled: ${APPLICATION_LOG_REPORTING_ENABLED:-true}
               # -- Regex to match log file path to include for entity log reporting and by default STD streams are included.
-              fileRegex: ".*\\\\.log$"
+              fileRegex: '.*\.log$'
               # -- Regex to match entity names to keep logs from stdout and stderr
               # By default forwards logs for all entities
               keepStdStreamEntityRegex: ".*"
