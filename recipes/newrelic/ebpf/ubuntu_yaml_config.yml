@@ -476,6 +476,8 @@ install:
             #
             # TCP/HTTP support an optional \`tls\` block (\`enabled: false\` by default). When enabled, \`certFile\` and \`keyFile\` (PEM)
             # are required—missing values abort the listener rather than falling back to plaintext. UDP has no TLS/DTLS support.
+            # An optional \`clientCAFile\` (PEM CA bundle) turns on mutual TLS: clients must present a certificate signed by it.
+            # An unreadable \`clientCAFile\` fails that address instead of serving it without client verification.
             tcpLogReporting:
               # -- Enable the TCP log listeners (e.g. syslog-over-TCP). A connection idle for 60 s is closed;
               # the idle timer restarts only after each 64 bytes received, so a sender that writes less than
@@ -492,6 +494,7 @@ install:
             #       enabled: true
             #       certFile: /etc/nr-ebpf/tls/syslog.crt
             #       keyFile: /etc/nr-ebpf/tls/syslog.key
+            #       clientCAFile: /etc/nr-ebpf/tls/ca.crt   # optional: require client certificates (mTLS)
             httpLogReporting:
               # -- Enable the HTTP log listeners. Extracts log payloads from POST request bodies only;
               # chunked Transfer-Encoding is unsupported. Address binding, TLS, and idle timeouts match TCP behavior.
@@ -506,6 +509,7 @@ install:
             #       enabled: true
             #       certFile: /etc/nr-ebpf/tls/syslog.crt
             #       keyFile: /etc/nr-ebpf/tls/syslog.key
+            #       clientCAFile: /etc/nr-ebpf/tls/ca.crt   # optional: require client certificates (mTLS)
             udpLogReporting:
               # -- Enable the UDP log listeners (e.g. syslog-over-UDP). Binds one connectionless socket per address
               # with no concurrency limit, discarding datagrams upon receipt.
