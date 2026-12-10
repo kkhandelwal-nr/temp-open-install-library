@@ -286,8 +286,9 @@ install:
           # Create the YAML configuration file
           # Create the file readable by root only: it holds the license key. A file that already
           # exists keeps its mode, so existing installs are not changed.
-          PREV_UMASK=$(umask)
-          umask 077
+          if [ ! -e "$CONFIG_FILE" ]; then
+            touch "$CONFIG_FILE" && chmod 600 "$CONFIG_FILE" || log_error_and_exit "Failed to create $CONFIG_FILE."
+          fi
           tee "$CONFIG_FILE" > /dev/null << EOS
           # eBPF Agent Configuration File (YAML format)
           # Documentation: https://github.com/newrelic/newrelic-ebpf-agent
@@ -629,7 +630,6 @@ install:
               includeClientRemotePort: false
 
           EOS
-          umask "$PREV_UMASK"
 
           echo "YAML configuration file created successfully at $CONFIG_FILE"
 
