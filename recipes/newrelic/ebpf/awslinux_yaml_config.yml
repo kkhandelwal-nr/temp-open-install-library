@@ -287,6 +287,10 @@ install:
           LOG_FILE_PATH="${NEW_RELIC_LOG_FILE_PATH:-/var/log/newrelic-ebpf-agent}"
 
           # Create the YAML configuration file
+          # Create the file readable by root only: it holds the license key. A file that already
+          # exists keeps its mode, so existing installs are not changed.
+          PREV_UMASK=$(umask)
+          umask 077
           tee "$CONFIG_FILE" > /dev/null << EOS
           # eBPF Agent Configuration File (YAML format)
           # Documentation: https://github.com/newrelic/newrelic-ebpf-agent
@@ -624,6 +628,7 @@ install:
               includeClientRemotePort: false
 
           EOS
+          umask "$PREV_UMASK"
 
           echo "YAML configuration file created successfully at $CONFIG_FILE"
 
