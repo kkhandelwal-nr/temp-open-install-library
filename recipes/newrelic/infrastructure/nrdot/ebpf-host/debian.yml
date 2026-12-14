@@ -54,6 +54,7 @@ install:
         - task: write_ebpf_config
         - task: configure_env
         - task: ensure_ebpf_config
+        - task: enable_entity_endpoint
         - task: start_collector
         - task: assert_collector_status_ok
 
@@ -468,6 +469,23 @@ install:
 
           chmod 600 "$CONFIG_FILE"
           echo "Configuration written to ${CONFIG_FILE}"
+
+    # nrserviceid needs the eBPF agent's entity endpoint open on 127.0.0.1:9445
+    # to rewrite service.name on OTLP data. Enable it now that nrdot with nrserviceid
+    # is being installed, then restart the agent so the port is bound before the
+    # collector starts. Users without the profiler who have OTel SDK instrumented
+    # apps benefit from this for APM deduplication and service naming.
+    enable_entity_endpoint:
+      cmds:
+        - |
+          EBPF_AGENT_CONFIG="/etc/newrelic-ebpf-agent/newrelic-ebpf-agent.yaml"
+          if [ -f "$EBPF_AGENT_CONFIG" ]; then
+            sed -i 's/^\(\s*entityEndpointEnabled:\).*/\1 true/' "$EBPF_AGENT_CONFIG"
+            systemctl restart newrelic-ebpf-agent || true
+            echo "Enabled entity endpoint in eBPF agent config for nrserviceid"
+          else
+            echo "WARNING: eBPF agent config not found at ${EBPF_AGENT_CONFIG}; skipping entity endpoint enablement." >&2
+          fi
 
     # Point OTELCOL_OPTIONS at our eBPF-infra config INSTEAD of the stock
     # config.yaml: drop the stock default (it carries file_log), keep any OHI
