@@ -484,7 +484,7 @@ install:
             systemctl restart newrelic-ebpf-agent || true
             echo "Enabled entity endpoint in eBPF agent config for nrserviceid"
           else
-            echo "WARNING: eBPF agent config not found at ${EBPF_AGENT_CONFIG}; skipping entity endpoint enablement." >&2
+            echo "WARNING: eBPF agent config not found at ${EBPF_AGENT_CONFIG}. Install the eBPF agent to activate the nrserviceid naming pipeline — it will enable the entity endpoint automatically." >&2
           fi
 
     # Point OTELCOL_OPTIONS at our eBPF-infra config INSTEAD of the stock

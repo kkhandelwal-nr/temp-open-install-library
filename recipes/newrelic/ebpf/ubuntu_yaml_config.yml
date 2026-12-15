@@ -46,6 +46,7 @@ install:
         - task: check_legacy_version
         - task: validate_inputs
         - task: create_config
+        - task: enable_entity_endpoint_if_nrdot
         - task: update_apt
         - task: add_gpg_key
         - task: add_nr_source
@@ -379,6 +380,11 @@ install:
           # naming. Disabled by default; enabled automatically when nrdot-collector-ebpf-host
           # is installed.
           entityEndpointEnabled: ${ENTITY_ENDPOINT_ENABLED:-false}
+          # -- Distributed-trace context propagation mode.
+          # Accepted values: disabled | headers | tcp | headers,tcp | all
+          # headers: HTTP/1 W3C traceparent injection (needs CAP_NET_ADMIN; Go/Java writers also need CAP_SYS_ADMIN).
+          # all: enables both headers and tcp. Features the host cannot support are silently downgraded.
+          dtPropagation: ${DT_PROPAGATION:-all}
           # -- Enable high security mode. When enabled, forces the strictest data-capture
           # settings across monitored features (stage 1: forces ai_monitoring.genAICaptureMessageContent off)
           highSecurityMode: ${HIGH_SECURITY_MODE:-false}
@@ -690,6 +696,20 @@ install:
           echo "eBPF agent package installed successfully."
       silent: true
     
+    # If nrdot-collector-ebpf-host is already installed, its nrserviceid extension requires the
+    # entity endpoint to be open. Enable it in the config written by create_config so the agent
+    # starts with the endpoint active — no restart needed since the agent hasn't started yet.
+    enable_entity_endpoint_if_nrdot:
+      cmds:
+        - |
+          EBPF_AGENT_CONFIG="/etc/newrelic-ebpf-agent/newrelic-ebpf-agent.yaml"
+          if systemctl is-enabled e-nrdot-collector 2>/dev/null | grep -q "enabled"; then
+            sed -i 's/^\(\s*entityEndpointEnabled:\).*/\1 true/' "$EBPF_AGENT_CONFIG"
+            echo "nrdot-collector-ebpf-host is installed: enabled entity endpoint in eBPF agent config for nrserviceid"
+          else
+            echo "nrdot-collector-ebpf-host not detected: entity endpoint left at configured default"
+          fi
+
     # Ensure the service is enabled and running regardless of prior state.
     # The deb postinstall enables it on first install but not on reinstall/update when the
     # package is already present and apt-get is a no-op.
