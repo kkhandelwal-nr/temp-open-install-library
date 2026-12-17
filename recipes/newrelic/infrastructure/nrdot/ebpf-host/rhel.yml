@@ -450,6 +450,20 @@ install:
             echo "OTEL_EXPORTER_OTLP_ENDPOINT=${OTLP_ENDPOINT}" | tee -a "$CONFIG_FILE" > /dev/null
           fi
 
+          # Same sources as the infra agent's hostinfo plugin, so NRDOT host entities get the same tags.
+          # Install-time snapshot: stale after a kernel upgrade or VM resize until the recipe re-runs.
+          PROCESSOR_COUNT=$(grep -c '^processor[[:space:]]*:' /proc/cpuinfo)
+          CORE_COUNT=$(awk -F': *' '/^cpu cores/{print $2; exit}' /proc/cpuinfo)
+          MEM_KB=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
+          DISTRO=$(. /etc/os-release && echo "$PRETTY_NAME")
+          FQDN=$(hostname -f 2>/dev/null || hostname)
+          HOST_ATTRS="kernelVersion=$(cat /proc/sys/kernel/osrelease),linuxDistribution=${DISTRO},coreCount=${CORE_COUNT:-$PROCESSOR_COUNT},processorCount=${PROCESSOR_COUNT},systemMemoryBytes=$((MEM_KB * 1024)),fullHostname=${FQDN}"
+
+          # Keep customer-set attributes; drop our keys so a re-run replaces them. Read by resource_detection/env.
+          KEPT=$(grep '^OTEL_RESOURCE_ATTRIBUTES=' "$CONFIG_FILE" 2>/dev/null | sed 's/^[^=]*=//; s/"//g' | tr ',' '\n' | grep -v -E '^(kernelVersion|linuxDistribution|coreCount|processorCount|systemMemoryBytes|fullHostname)=' | paste -sd, -)
+          sed -i '/^OTEL_RESOURCE_ATTRIBUTES=/d' "$CONFIG_FILE"
+          echo "OTEL_RESOURCE_ATTRIBUTES=\"${KEPT:+${KEPT},}${HOST_ATTRS}\"" | tee -a "$CONFIG_FILE" > /dev/null
+
           chmod 600 "$CONFIG_FILE"
           echo "Configuration written to ${CONFIG_FILE}"
 
