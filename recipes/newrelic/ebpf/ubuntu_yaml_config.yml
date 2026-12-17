@@ -375,6 +375,11 @@ install:
           # Accepted values: 'true' (always send), 'false' (never send)
           # and 'auto' (send only when APM is not attached)
           reportLogs: "${REPORT_LOGS:-auto}"
+          # -- Enable infrastructure metrics reporting. When enabled, the agent
+          # collects and reports host/infrastructure metrics (system.*/host.*).
+          # Accepted values: 'true' (always send), 'false' (never send),
+          # 'auto' (send only when an INFRA agent is not attached)
+          reportInfra: "${REPORT_INFRA:-auto}"
           # -- Expose the entity endpoint on 127.0.0.1:9445 (/v1/entities). Required by
           # nrserviceid in e-nrdot-collector for APM deduplication and profiler service
           # naming. Disabled by default; enabled automatically when nrdot-collector-ebpf-host
