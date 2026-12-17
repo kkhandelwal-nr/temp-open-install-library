@@ -52,6 +52,7 @@ install:
         - task: add_nr_source
         - task: update_apt_nr_source
         - task: install_ebpf_agent
+        - task: install_infra_standdown
         - task: start_ebpf_agent
         - task: disable_service_for_agent_control
 
@@ -375,10 +376,10 @@ install:
           # Accepted values: 'true' (always send), 'false' (never send)
           # and 'auto' (send only when APM is not attached)
           reportLogs: "${REPORT_LOGS:-auto}"
-          # -- Enable infrastructure metrics reporting. When enabled, the agent
-          # collects and reports host/infrastructure metrics (system.*/host.*).
+          # -- Infrastructure metrics on this host: the agent's process/cgroup metrics and the
+          # nrdot collector's host and process metrics (system.*/process.*).
           # Accepted values: 'true' (always send), 'false' (never send),
-          # 'auto' (send only when an INFRA agent is not attached)
+          # 'auto' (send only while the New Relic infrastructure agent is not running here)
           reportInfra: "${REPORT_INFRA:-auto}"
           # -- Expose the entity endpoint on 127.0.0.1:9445 (/v1/entities). Required by
           # nrserviceid in e-nrdot-collector for APM deduplication and profiler service
@@ -700,7 +701,146 @@ install:
           fi
           echo "eBPF agent package installed successfully."
       silent: true
-    
+
+    # Infra stand-down (reportInfra: auto): the eBPF infra unit (the agent's process/cgroup
+    # metrics and the collector's host pipeline) stands down while the New Relic infrastructure
+    # agent runs on this host, so the two never report it twice. Each unit decides at start
+    # (ExecStartPre) and infra-watcher restarts the units whose decision changes.
+    install_infra_standdown:
+      cmds:
+        - |
+          LIB_DIR="/usr/local/lib/newrelic-ebpf-agent"
+          mkdir -p "$LIB_DIR" /etc/systemd/system/newrelic-ebpf-agent.service.d
+
+          cat > "$LIB_DIR/detect-infra.sh" <<'SCRIPT'
+          #!/bin/sh
+          # Decides "report" or "suppress" for this host's eBPF infra unit from the agent's
+          # reportInfra: true -> report, auto -> suppress while the New Relic infrastructure agent
+          # runs here, else report; anything else -> suppress (the agent treats it as false).
+          # Usage (ExecStartPre=+): detect-infra.sh MODE_FILE [HOST_INFRA_SRC HOST_INFRA_DST [SUPPRESS_SRC]]
+          # writes the decision to MODE_FILE and, with SRC/DST, stages SRC (report) or SUPPRESS_SRC,
+          # default an empty config (suppress), at DST for the collector's extra --config.
+          # DETECT_ONLY=1 (infra-watcher.sh): prints the decision, or "off" unless reportInfra is auto.
+          AGENT_CONFIG="${NEW_RELIC_CONFIG_PATH:-/etc/newrelic-ebpf-agent/newrelic-ebpf-agent.yaml}"
+          PROC_ROOT="${PROC_ROOT:-/proc}"
+          log() { echo "[detect-infra] $*" >&2; }
+
+          # argv[0] basename, not the 15-char comm, which can't tell newrelic-infra-service from -ctl.
+          infra_agent_running() {
+            for f in "$PROC_ROOT"/[0-9]*/cmdline; do
+              argv0="$({ tr '\0' '\n' < "$f"; } 2>/dev/null | head -n 1)"
+              case "${argv0##*/}" in
+                newrelic-infra|newrelic-infra-service) log "infrastructure agent found: ${f%/cmdline}"; return 0 ;;
+              esac
+            done
+            return 1
+          }
+
+          mode="$(sed -n 's/^reportInfra:[[:space:]]*["'\'']\{0,1\}\([A-Za-z]*\).*/\1/p' "$AGENT_CONFIG" 2>/dev/null | head -n 1)"
+          case "$mode" in
+            true) decision=report ;;
+            auto) if infra_agent_running; then decision=suppress; else decision=report; fi ;;
+            *) decision=suppress ;;
+          esac
+
+          if [ -n "$DETECT_ONLY" ]; then
+            if [ "$mode" = auto ]; then echo "$decision"; else echo off; fi
+            exit 0
+          fi
+
+          log "reportInfra='${mode:-<unset>}' -> decision='$decision'"
+          if [ -n "$1" ]; then
+            printf '%s\n' "$decision" > "$1" && chmod 644 "$1" || exit 1
+          fi
+          if [ -n "$3" ]; then
+            if [ "$decision" = report ]; then cp "$2" "$3" || exit 1
+            elif [ -n "$4" ]; then cp "$4" "$3" || exit 1
+            else echo '{}' > "$3" || exit 1; fi
+            chmod 644 "$3"
+          fi
+          SCRIPT
+
+          cat > "$LIB_DIR/infra-watcher.sh" <<'SCRIPT'
+          #!/bin/sh
+          # reportInfra auto only: every $WATCH_INTERVAL s, re-runs detect-infra.sh and restarts each
+          # running unit of $UNITS whose decision (/run/<unit>/infra-mode, written at its start)
+          # differs. A change must still hold $CONFIRM_DELAY s later; each unit is restarted at most
+          # once per detection result.
+          WATCH_INTERVAL="${WATCH_INTERVAL:-300}"
+          CONFIRM_DELAY="${CONFIRM_DELAY:-60}"
+          UNITS="${UNITS:-newrelic-ebpf-agent e-nrdot-collector nrdot-collector}"
+          RUN_DIR="${RUN_DIR:-/run}"
+          log() { echo "[infra-watcher] $*"; }
+          trap 'exit 0' TERM INT
+          nap() { sleep "$1" & wait $!; }
+          want() { WANT="$(DETECT_ONLY=1 sh "$(dirname "$0")/detect-infra.sh" | tail -n 1)"; }
+
+          # Prints the active units that decided otherwise; one starting or stopping is skipped.
+          mismatched() {
+            for unit in $UNITS; do
+              f="$RUN_DIR/$unit/infra-mode"
+              [ -f "$f" ] || continue
+              [ "$(systemctl is-active "$unit.service" 2>/dev/null)" = active ] || continue
+              [ "$(tr -d '[:space:]' < "$f")" = "$WANT" ] || echo "$unit"
+            done
+          }
+
+          log "checking every ${WATCH_INTERVAL}s: $UNITS"
+          LAST_WANT=""; RESTARTED=""
+          while :; do
+            nap "$WATCH_INTERVAL"
+            want
+            case "$WANT" in report|suppress) ;; *) continue ;; esac
+            if [ "$WANT" != "$LAST_WANT" ]; then LAST_WANT="$WANT"; RESTARTED=""; fi
+            stale="$(mismatched)"
+            [ -n "$stale" ] || continue
+            log "want '$WANT'; decided otherwise: $(echo $stale). Confirming in ${CONFIRM_DELAY}s."
+            nap "$CONFIRM_DELAY"
+            want
+            if [ "$WANT" != "$LAST_WANT" ]; then log "not confirmed (now '$WANT'); no action."; continue; fi
+            for unit in $(mismatched); do
+              case " $RESTARTED " in
+                *" $unit "*) log "WARNING: $unit still decided otherwise after a restart; not restarting it again until detection changes."; continue ;;
+              esac
+              if systemctl try-restart "$unit.service"; then
+                RESTARTED="$RESTARTED $unit"; log "restarted $unit to apply '$WANT'."
+              else
+                log "WARNING: restart of $unit failed."
+              fi
+            done
+          done
+          SCRIPT
+          chmod 755 "$LIB_DIR/detect-infra.sh" "$LIB_DIR/infra-watcher.sh"
+
+          # RuntimeDirectory: /run/newrelic-ebpf-agent, so a stopped unit leaves no stale decision.
+          cat > /etc/systemd/system/newrelic-ebpf-agent.service.d/infra-standdown.conf <<'UNIT'
+          [Service]
+          RuntimeDirectory=newrelic-ebpf-agent
+          ExecStartPre=+/usr/local/lib/newrelic-ebpf-agent/detect-infra.sh /run/newrelic-ebpf-agent/infra-mode
+          UNIT
+
+          cat > /etc/systemd/system/newrelic-ebpf-infra-watcher.service <<'UNIT'
+          [Unit]
+          Description=New Relic eBPF infra stand-down watcher
+          After=newrelic-ebpf-agent.service
+
+          [Service]
+          ExecStart=/usr/local/lib/newrelic-ebpf-agent/infra-watcher.sh
+          Restart=always
+          RestartSec=30
+
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+
+          systemctl daemon-reload
+          systemctl enable newrelic-ebpf-infra-watcher.service
+          systemctl restart newrelic-ebpf-infra-watcher.service
+          # The package postinstall already started the agent without the drop-in.
+          systemctl try-restart newrelic-ebpf-agent.service
+          echo "Installed the eBPF infra stand-down (detect-infra, infra-watcher)."
+      silent: true
+
     # If nrdot-collector-ebpf-host is already installed, its nrserviceid extension requires the
     # entity endpoint to be open. Enable it in the config written by create_config so the agent
     # starts with the endpoint active — no restart needed since the agent hasn't started yet.
