@@ -271,12 +271,6 @@ install:
                       aggregated_values: [ system, interrupt, softirq ]
                       new_value: system
                       aggregation_type: sum
-                - include: system.paging.operations
-                  action: update
-                  operations:
-                    - action: aggregate_labels
-                      label_set: [ direction ]
-                      aggregation_type: sum
             # utilization keeps only state=used: no UI reads the other states (the Host
             # Metrics page reads free/used from system.memory.usage).
             # Kernel threads (pid 2 = kthreadd and its children). The infrastructure agent skips
@@ -305,16 +299,9 @@ install:
               metrics:
                 datapoint:
                   - 'metric.name == "system.paging.usage" and attributes["state"] == "cached"'
-                  - 'metric.name == "system.paging.operations" and attributes["type"] == "cached"'
-            attributes/exclude_system_paging:
-              include:
-                match_type: strict
-                metric_names:
-                  - system.paging.operations
-              actions:
-                - key: type
-                  action: delete
-            # process.paging.faults: rename the fault-type attribute `type` to the semconv name
+                  # minor = pgpgin/pgpgout: all block-device I/O (swap included), not paging; system.disk.io covers it.
+                  - 'metric.name == "system.paging.operations" and attributes["type"] == "minor"'
+            # process.paging.faults and system.paging.operations: rename the fault-type attribute `type` to the semconv name
             # system.paging.fault.type (major/minor), the name the eBPF agent sent. The scraper's own
             # semconv form (process.paging.faults@v1) needs the alpha feature gate
             # scraper.process.EmitV1SystemConventions, which also switches process.cpu.utilization to
@@ -324,8 +311,17 @@ install:
               metric_statements:
                 - context: datapoint
                   statements:
-                    - set(datapoint.attributes["system.paging.fault.type"], datapoint.attributes["type"]) where metric.name == "process.paging.faults"
-                    - delete_key(datapoint.attributes, "type") where metric.name == "process.paging.faults"
+                    - set(datapoint.attributes["system.paging.fault.type"], datapoint.attributes["type"]) where metric.name == "process.paging.faults" or metric.name == "system.paging.operations"
+                    - delete_key(datapoint.attributes, "type") where metric.name == "process.paging.faults" or metric.name == "system.paging.operations"
+            # Temporary: gopsutil mem.SwapMemory multiplies every /proc/vmstat paging counter by a hardcoded 4096; undo it so values are page counts.
+            # Watch gopsutil for a fix and remove this once it lands (re-check on every gopsutil bump).
+            transform/host_paging_scale:
+              error_mode: ignore
+              metric_statements:
+                - context: datapoint
+                  statements:
+                    # major = pswpin/pswpout, which the kernel already counts in pages: exact on any page size.
+                    - set(datapoint.value_int, datapoint.value_int / 4096) where metric.name == "system.paging.operations" and datapoint.attributes["system.paging.fault.type"] == "major"
             cumulative_to_delta:
             # A process with no page faults in the interval sends nothing, as the eBPF agent
             # did. Must run after cumulative_to_delta.
@@ -393,8 +389,8 @@ install:
                   - filter/exclude_memory_usage
                   - filter/exclude_filesystem_usage
                   - filter/exclude_system_paging
-                  - attributes/exclude_system_paging
                   - transform/host_paging_fault_type
+                  - transform/host_paging_scale
                   - transform/host
                   - resource_detection
                   - resource_detection/cloud
@@ -437,6 +433,21 @@ install:
           else
             echo "OTEL_EXPORTER_OTLP_ENDPOINT=${OTLP_ENDPOINT}" | tee -a "$CONFIG_FILE" > /dev/null
           fi
+
+          # Same sources as the infra agent's hostinfo plugin, so NRDOT host entities get the same tags.
+          # Install-time snapshot: stale after a kernel upgrade or VM resize until the recipe re-runs.
+          PROCESSOR_COUNT=$(grep -c '^processor[[:space:]]*:' /proc/cpuinfo)
+          CORE_COUNT=$(awk -F': *' '/^cpu cores/{print $2; exit}' /proc/cpuinfo)
+          MEM_KB=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
+          # resource_detection/env aborts collector start on non-ASCII, "%" or >256 chars, and splits on commas.
+          DISTRO=$(. /etc/os-release && printf '%s' "$PRETTY_NAME" | tr -cd 'A-Za-z0-9 ._()/+:-' | cut -c1-200)
+          FQDN=$(hostname -f 2>/dev/null || hostname)
+          HOST_ATTRS="kernelVersion=$(cat /proc/sys/kernel/osrelease),linuxDistribution=${DISTRO},coreCount=${CORE_COUNT:-$PROCESSOR_COUNT},processorCount=${PROCESSOR_COUNT},systemMemoryBytes=$((MEM_KB * 1024)),fullHostname=${FQDN}"
+
+          # Keep customer-set attributes; drop our keys so a re-run replaces them. Read by resource_detection/env.
+          KEPT=$(grep '^OTEL_RESOURCE_ATTRIBUTES=' "$CONFIG_FILE" 2>/dev/null | sed 's/^[^=]*=//; s/"//g' | tr ',' '\n' | grep -v -E '^(kernelVersion|linuxDistribution|coreCount|processorCount|systemMemoryBytes|fullHostname)=' | paste -sd, -)
+          sed -i '/^OTEL_RESOURCE_ATTRIBUTES=/d' "$CONFIG_FILE"
+          echo "OTEL_RESOURCE_ATTRIBUTES=\"${KEPT:+${KEPT},}${HOST_ATTRS}\"" | tee -a "$CONFIG_FILE" > /dev/null
 
           chmod 600 "$CONFIG_FILE"
           echo "Configuration written to ${CONFIG_FILE}"
