@@ -75,6 +75,38 @@ install:
             echo "systemd is required for the nrdot-collector service configuration." >&2
             exit 131
           fi
+        - |
+          FAILED_PORTS=""
+          NR_PROC="e-nrdot-collector"
+
+          check_port_free() {
+            local port=$1
+            local desc=$2
+            local in_use
+            in_use=$(ss -tlnp 2>/dev/null | grep ":${port} " || true)
+            [ -z "$in_use" ] && return 0
+            echo "$in_use" | grep -q "${NR_PROC}" && return 0
+            echo "  ${port}/tcp  ${desc}" >&2
+            FAILED_PORTS="${FAILED_PORTS} ${port}"
+          }
+
+          echo "Checking required ports for the NRDOT collector..."
+          check_port_free 4317 "OTLP gRPC receiver"
+          check_port_free 4318 "OTLP HTTP receiver"
+          check_port_free 8888 "collector internal Prometheus metrics"
+          check_port_free 13133 "health_check extension"
+
+          if [ -n "$FAILED_PORTS" ]; then
+            echo "" >&2
+            echo "ERROR: The port(s) listed above are required by the NRDOT collector but are" >&2
+            echo "already in use by another process. Free the conflicting port(s) and retry." >&2
+            echo "" >&2
+            echo "To identify which process owns a port:" >&2
+            echo "  ss -tlnp | grep ':<port> '" >&2
+            exit 1
+          fi
+
+          echo "All required NRDOT ports are available."
 
     install_collector:
       cmds:

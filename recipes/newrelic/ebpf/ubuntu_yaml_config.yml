@@ -136,6 +136,16 @@ install:
           else
             echo "Directory /px already exists. Continuing with installation."
           fi
+        - |
+          in_use=$(ss -tlnp 2>/dev/null | grep ":9445 " || true)
+          if [ -n "$in_use" ] && ! echo "$in_use" | grep -q "newrelic-ebpf-agent"; then
+            echo ""
+            echo -e "\e[31mERROR:\e[0m Port 9445 (eBPF agent entity endpoint) is already in use by another process." >&2
+            echo "Free this port before retrying the installation." >&2
+            echo "  ss -tlnp | grep ':9445 '" >&2
+            echo ""
+            exit 1
+          fi
 
     check_legacy_version:
       cmds:
