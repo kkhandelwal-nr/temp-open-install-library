@@ -59,8 +59,10 @@ install:
         - task: assert_pre_req
         - task: install_collector
         - task: write_ebpf_config
+        - task: write_host_infra_config
         - task: configure_env
         - task: ensure_ebpf_config
+        - task: install_infra_standdown
         - task: start_collector
         - task: assert_collector_status_ok
 
@@ -394,6 +396,50 @@ install:
 
           service:
             extensions: [health_check]
+            # pipelines: metrics/host (host + process metrics) is in ebpf-host-infra.yaml.
+          YAML
+          chmod 644 "$EBPF_CONFIG"
+          echo "Wrote eBPF-infra collector config to ${EBPF_CONFIG}"
+
+    # Host + process metrics pipeline, merged on top of ebpf-infra-config.yaml (which defines its
+    # components). Loaded through /run/nrdot-collector/host-infra.yaml, which the eBPF agent's
+    # detect-infra.sh (ExecStartPre) stages as this file, or as ebpf-host-standdown.yaml (a
+    # no-op pipeline: a collector needs at least one) while the New Relic infrastructure agent
+    # runs on this host (reportInfra: auto).
+    write_host_infra_config:
+      cmds:
+        - |
+          EBPF_CONFIG="/etc/nrdot-collector/ebpf-infra-config.yaml"
+          HOST_INFRA_CONFIG="/etc/nrdot-collector/ebpf-host-infra.yaml"
+          STANDDOWN_CONFIG="/etc/nrdot-collector/ebpf-host-standdown.yaml"
+
+          cat > "$STANDDOWN_CONFIG" <<'YAML'
+          receivers:
+            otlp/standdown:
+              protocols:
+                grpc:
+                  endpoint: 127.0.0.1:14317
+          exporters:
+            debug/standdown: {}
+          service:
+            pipelines:
+              metrics/standdown:
+                receivers: [otlp/standdown]
+                exporters: [debug/standdown]
+          YAML
+          chmod 644 "$STANDDOWN_CONFIG"
+
+          if grep -q "^ *metrics/host:" "$EBPF_CONFIG"; then
+            echo "WARNING: ${EBPF_CONFIG} still defines metrics/host, so host metrics can't stand down for the infrastructure agent. Move that pipeline to ${HOST_INFRA_CONFIG}." >&2
+          fi
+
+          if [ -f "$HOST_INFRA_CONFIG" ]; then
+            echo "${HOST_INFRA_CONFIG} already exists. Leaving customer config untouched."
+            exit 0
+          fi
+
+          cat > "$HOST_INFRA_CONFIG" <<'YAML'
+          service:
             pipelines:
               metrics/host:
                 receivers: [host_metrics]
@@ -416,8 +462,8 @@ install:
                   - batch
                 exporters: [otlphttp]
           YAML
-          chmod 644 "$EBPF_CONFIG"
-          echo "Wrote eBPF-infra collector config to ${EBPF_CONFIG}"
+          chmod 644 "$HOST_INFRA_CONFIG"
+          echo "Wrote host-infra collector config to ${HOST_INFRA_CONFIG}"
 
     configure_env:
       cmds:
@@ -463,6 +509,7 @@ install:
         - |
           CONFIG_FILE="/etc/nrdot-collector/nrdot-collector.conf"
           EBPF_CONFIG="/etc/nrdot-collector/ebpf-infra-config.yaml"
+          HOST_INFRA_STAGED="/run/nrdot-collector/host-infra.yaml"
           STOCK_CONFIG="/etc/nrdot-collector/config.yaml"
 
           if [ ! -f "$EBPF_CONFIG" ]; then
@@ -475,14 +522,14 @@ install:
           # Remove the stock config and any prior copy of our config, collapse
           # whitespace, then re-add ours once. Keeps OHI --config fragments intact.
           CLEANED=$(printf '%s' "$EXISTING_OPTIONS" \
-            | sed "s#--config=${STOCK_CONFIG}##g; s#--config=${EBPF_CONFIG}##g" \
+            | sed "s#--config=${STOCK_CONFIG}##g; s#--config=${EBPF_CONFIG}##g; s#--config=${HOST_INFRA_STAGED}##g" \
             | tr -s ' ')
           CLEANED=$(printf '%s' "$CLEANED" | sed 's/^ *//; s/ *$//')
 
           if [ -z "$CLEANED" ]; then
-            OTELCOL_OPTIONS="--config=${EBPF_CONFIG}"
+            OTELCOL_OPTIONS="--config=${EBPF_CONFIG} --config=${HOST_INFRA_STAGED}"
           else
-            OTELCOL_OPTIONS="${CLEANED} --config=${EBPF_CONFIG}"
+            OTELCOL_OPTIONS="${CLEANED} --config=${EBPF_CONFIG} --config=${HOST_INFRA_STAGED}"
           fi
 
           if grep -q "^OTELCOL_OPTIONS=" "$CONFIG_FILE" 2>/dev/null; then
@@ -492,6 +539,24 @@ install:
           fi
 
           echo "OTELCOL_OPTIONS set: ${OTELCOL_OPTIONS}"
+
+    # Stages /run/nrdot-collector/host-infra.yaml at every start (see write_host_infra_config).
+    # detect-infra.sh comes with the eBPF agent recipe (install_infra_standdown).
+    install_infra_standdown:
+      cmds:
+        - |
+          DETECT="/usr/local/lib/newrelic-ebpf-agent/detect-infra.sh"
+          if [ ! -x "$DETECT" ]; then
+            echo "${DETECT} not found. Install the eBPF agent (ebpf-agent-installer) first." >&2
+            exit 1
+          fi
+          mkdir -p /etc/systemd/system/nrdot-collector.service.d
+          cat > /etc/systemd/system/nrdot-collector.service.d/infra-standdown.conf <<'UNIT'
+          [Service]
+          RuntimeDirectory=nrdot-collector
+          ExecStartPre=+/usr/local/lib/newrelic-ebpf-agent/detect-infra.sh /run/nrdot-collector/infra-mode /etc/nrdot-collector/ebpf-host-infra.yaml /run/nrdot-collector/host-infra.yaml /etc/nrdot-collector/ebpf-host-standdown.yaml
+          UNIT
+          echo "Installed the infra stand-down drop-in for nrdot-collector."
 
     # The stock package postinstall autostarts the collector on the stock config
     # during install (a brief window). Measured on Ubuntu 22.04 / collector 2.5.0:
