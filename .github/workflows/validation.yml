@@ -728,6 +728,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [test-deploy-recipe, cleanup-system-identity, cleanup-system-identity-eu, cleanup-system-identity-jp]
     if: always()
+    continue-on-error: true
     steps:
       - name: Build Result Slack Notification
         uses: 8398a7/action-slack@v3
