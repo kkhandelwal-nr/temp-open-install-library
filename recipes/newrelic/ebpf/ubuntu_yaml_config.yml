@@ -380,6 +380,10 @@ install:
           # Accepted values: 'true' (always send), 'false' (never send)
           # and 'auto'
           reportNetworkMetrics: "${REPORT_NETWORK_METRICS:-auto}"
+          # -- Enable host-wide network metrics reporting. When enabled, the agent
+          # collects and reports network metrics at the host level.
+          # Accepted values: 'true' (enable), 'false' (disable)
+          reportHostWideNetworkMetrics: "${REPORT_HOST_WIDE_NETWORK_METRICS:-false}"
           # -- Enable log reporting. When enabled, the agent
           # collects and reports logs. Controls log reporting.
           # Accepted values: 'true' (always send), 'false' (never send)
