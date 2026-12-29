@@ -1,9 +1,8 @@
 # Visit our schema definition for additional information on this file format.
 # https://github.com/newrelic/open-install-library/blob/main/docs/recipe-spec/recipe-spec.md#schema-definition
 
-# ALPHA / INTERNAL: The profiler binary is sourced from a private New Relic registry.
-# Docker must be installed and authenticated to us-west1-docker.pkg.dev before running
-# this recipe. Not intended for general customer use until a public release is available.
+# ALPHA: The profiler binary is sourced from the OpenTelemetry Collector releases:
+# https://github.com/open-telemetry/opentelemetry-collector-releases
 
 name: profiler-installer
 displayName: New Relic eBPF Profiler (Alpha)
@@ -75,14 +74,6 @@ install:
             exit 131
           fi
         - |
-          if ! command -v docker > /dev/null 2>&1; then
-            echo "" >&2
-            echo "ERROR: docker is required to extract the profiler binary from the internal registry." >&2
-            echo "Please install Docker and authenticate to us-west1-docker.pkg.dev, then re-run." >&2
-            echo "" >&2
-            exit 16
-          fi
-        - |
           # Verify NRDOT OTLP receiver is listening on localhost:4317 before proceeding.
           MAX_RETRIES=10
           TRIES=0
@@ -101,38 +92,53 @@ install:
           echo "" >&2
           exit 1
 
-    # Pull the internal image and copy the profiler binary out of it.
-    # The binary lives at /profiler/otelcol-ebpf-profiler inside the image.
-    # Skipped when the binary is already present at the target version tag.
     extract_profiler_binary:
       cmds:
         - |
-          PROFILER_VERSION="${PROFILER_VERSION:-v162-amd64}"
-          PROFILER_IMAGE="us-west1-docker.pkg.dev/pl-dev-infra/nr-ebpf-agent-internal/otelcol-ebpf-profiler:${PROFILER_VERSION}"
           PROFILER_BIN="/usr/local/bin/newrelic-profiler"
+          GITHUB_REPO="open-telemetry/opentelemetry-collector-releases"
 
-          if [ -f "$PROFILER_BIN" ]; then
-            echo "Profiler binary already present at ${PROFILER_BIN}. Skipping Docker pull."
-            exit 0
+          ARCH="amd64"
+          if [ "$(uname -m)" = "aarch64" ]; then
+            ARCH="arm64"
           fi
 
-          echo "Pulling profiler image: ${PROFILER_IMAGE}"
-          docker pull "$PROFILER_IMAGE"
-          if [ $? -ne 0 ]; then
-            echo "" >&2
-            echo "ERROR: Failed to pull the profiler image." >&2
-            echo "Ensure Docker is authenticated to us-west1-docker.pkg.dev and the version ${PROFILER_VERSION} exists." >&2
-            echo "" >&2
+          # Resolve version: use PROFILER_VERSION env if set, otherwise default to 0.166.0.
+          VERSION="${PROFILER_VERSION:-0.166.0}"
+          # Strip leading 'v' for the asset filename.
+          VERSION_CLEAN="${VERSION#v}"
+
+          if [ -f "$PROFILER_BIN" ]; then
+            CURRENT=$("$PROFILER_BIN" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+            if [ "$CURRENT" = "$VERSION_CLEAN" ]; then
+              echo "Profiler binary ${VERSION_CLEAN} already present at ${PROFILER_BIN}. Skipping."
+              exit 0
+            fi
+            echo "Upgrading profiler binary from ${CURRENT} to ${VERSION_CLEAN}."
+          fi
+
+          TARBALL="otelcol-ebpf-profiler_${VERSION_CLEAN}_linux_${ARCH}.tar.gz"
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPO}/releases/download/v${VERSION_CLEAN}/${TARBALL}"
+          TMP_DIR=$(mktemp -d)
+
+          echo "Downloading profiler ${VERSION_CLEAN} (${ARCH}) from ${DOWNLOAD_URL}..."
+          if ! curl -fsSL -o "${TMP_DIR}/${TARBALL}" "$DOWNLOAD_URL"; then
+            echo "ERROR: Failed to download profiler tarball from ${DOWNLOAD_URL}." >&2
+            rm -rf "$TMP_DIR"
             exit 1
           fi
 
-          echo "Extracting profiler binary from image..."
-          CONTAINER_ID=$(docker create "$PROFILER_IMAGE")
-          docker cp "${CONTAINER_ID}:/profiler/otelcol-ebpf-profiler" "$PROFILER_BIN"
-          docker rm "$CONTAINER_ID" > /dev/null
+          tar -xzf "${TMP_DIR}/${TARBALL}" -C "$TMP_DIR"
+          if [ ! -f "${TMP_DIR}/otelcol-ebpf-profiler" ]; then
+            echo "ERROR: otelcol-ebpf-profiler binary not found in tarball." >&2
+            rm -rf "$TMP_DIR"
+            exit 1
+          fi
 
+          mv "${TMP_DIR}/otelcol-ebpf-profiler" "$PROFILER_BIN"
           chmod 755 "$PROFILER_BIN"
-          echo "Profiler binary installed at ${PROFILER_BIN}"
+          rm -rf "$TMP_DIR"
+          echo "Profiler binary ${VERSION_CLEAN} installed at ${PROFILER_BIN}"
       silent: true
 
     write_profiler_config:
