@@ -299,6 +299,12 @@ install:
                     # is kept; no New Relic UI reads process.command_line.
                     process.command_line:
                       enabled: false
+                    # Source of the pod/container attributes; dropped before export.
+                    # process.linux.cgroup is the renamed attribute in newer OTel versions.
+                    process.cgroup:
+                      enabled: true
+                    process.linux.cgroup:
+                      enabled: true
                   # Kernel threads and processes exiting mid-scrape would log errors every scrape.
                   mute_process_all_errors: true
 

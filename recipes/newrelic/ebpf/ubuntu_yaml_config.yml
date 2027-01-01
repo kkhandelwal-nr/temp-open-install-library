@@ -503,6 +503,24 @@ install:
             # -- This config bypasses dropEntityName filter.
             keepEntityName: []
 
+          # -- Infra data filter
+          # Configure filters to drop/keep infra (NRDOT) data per entity.
+          infraDataFilter:
+            # -- List of entity names to drop infra data for
+            dropEntityName: []
+            # -- List of entity names to always keep infra data. By default all entities are kept/enabled
+            # -- This config bypasses dropEntityName filter.
+            keepEntityName: []
+
+          # -- Profiler data filter
+          # Configure filters to drop/keep profiler data per entity.
+          profilerDataFilter:
+            # -- List of entity names to drop profiler data for
+            dropEntityName: []
+            # -- List of entity names to always keep profiler data. By default all entities are kept/enabled
+            # -- This config bypasses dropEntityName filter.
+            keepEntityName: []
+
           # -- Log data filters configuration
           # Configure filters to drop/keep log data based on the config provided
           logDataFilters:
